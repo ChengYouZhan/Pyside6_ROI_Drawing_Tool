@@ -7,10 +7,10 @@ sys.path.append("..")
 import json
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QFileDialog, QPushButton, QVBoxLayout, QWidget, QHBoxLayout
 from PySide6.QtGui import QPixmap, QPainter, QPen
-from PySide6.QtCore import Qt, QRect
+from PySide6.QtCore import Qt, QRect, QLine
 from PySide6.QtCore import QPoint,QSize
 from PySide6.QtWidgets import QDialog
-from PySide6.QtGui import QPixmap, QPainter, QBrush, QColor,QImage,QFont
+from PySide6.QtGui import QPixmap, QPainter, QBrush, QColor,QImage,QFont, QPolygon
 
 
 class ROIWindow(QLabel):
@@ -116,17 +116,20 @@ class ROIWindow(QLabel):
         if self.start_pos:
             self.selected_index = None
             self.current_rect = QRect(self.start_pos, pos).normalized()
+            self.current_rect = QLine(self.start_pos, pos)
             self.update()
         elif self.is_dragging and self.selected_index is not None and self.drag_offset:
             rect = self.rects[self.selected_index]
             new_top_left = pos - self.drag_offset
             self.rects[self.selected_index] = QRect(new_top_left, rect.size())
+            self.current_rect = QLine(self.start_pos, pos)
             self.update()
 
     def mouseReleaseEvent(self, event):
         pos = event.position().toPoint()
         if self.start_pos:
             rect = QRect(self.start_pos, pos).normalized()
+            self.current_rect = QLine(self.start_pos, pos)
             if rect.width() > 5 and rect.height() > 5:
                 self.history.append(list(self.rects))
                 self.rects.append(rect)
@@ -158,7 +161,44 @@ class ROIWindow(QLabel):
              
 
         self.update()
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
 
+        # 繪製圖片在左上角
+        if hasattr(self, "scaled_pixmap") and self.scaled_pixmap:
+            painter.drawPixmap(0, 0, self.scaled_pixmap)
+        pen_normal = QPen(Qt.red, 2)
+        pen_selected = QPen(Qt.green, 2, Qt.DashLine)
+        pen_current = QPen(Qt.blue, 2, Qt.DashLine)
+
+        for i, rect in enumerate(self.rects):
+            
+            painter.setPen(pen_selected if i == self.selected_index else pen_normal)
+            self.draw_shape(painter,rect)
+            text = f"id {i+1}"
+            metrics = painter.fontMetrics()
+            text_width = metrics.horizontalAdvance(text) + 6
+            text_height = metrics.height()
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(Qt.white)
+            bg_rect = QRect(rect.topLeft(), QSize(text_width, text_height))
+            painter.drawRoundedRect(bg_rect, 4, 4)
+            # 繪製 ID 文字
+            painter.setPen(Qt.black)
+            painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
+            painter.setBrush(Qt.NoBrush)
+
+        if self.current_rect:
+            painter.setPen(pen_current)
+            self.draw_shape(painter,self.current_rect)
+
+    def draw_shape(self,painter:QPainter,shape):
+            if isinstance(shape,QRect):
+                painter.drawRect(shape)
+            elif isinstance(shape,QLine):
+                painter.drawLine(shape)
     def _push_history(self):
         self.history.append(list(self.rects))
         self.future.clear()
@@ -223,6 +263,7 @@ class ROIWindow(QLabel):
             with open(path, 'r') as f:
                 rois = json.load(f)
         self.rects = [QRect(r["x"], r["y"], r["width"], r["height"]) for r in rois]
+        # self.current_rect = QLine(self.start_pos, pos).normalized()
         self.update()
 
     def undo(self):
@@ -237,42 +278,7 @@ class ROIWindow(QLabel):
             self.rects = self.future.pop()
             self.update()
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
 
-        # 繪製圖片在左上角
-        if hasattr(self, "scaled_pixmap") and self.scaled_pixmap:
-            painter.drawPixmap(0, 0, self.scaled_pixmap)
-        pen_normal = QPen(Qt.red, 2)
-        pen_selected = QPen(Qt.green, 2, Qt.DashLine)
-        pen_current = QPen(Qt.blue, 2, Qt.DashLine)
-
-        for i, rect in enumerate(self.rects):
-            
-            painter.setPen(pen_selected if i == self.selected_index else pen_normal)
-            painter.drawRect(rect)
-
-
-            text = f"id {i+1}"
-            metrics = painter.fontMetrics()
-            text_width = metrics.horizontalAdvance(text) + 6
-            text_height = metrics.height()
-            bg_rect = QRect(rect.topLeft(), QSize(text_width, text_height))
-            
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(Qt.white)
-            painter.drawRoundedRect(bg_rect, 4, 4)
-
-            # 繪製 ID 文字
-            painter.setPen(Qt.black)
-            painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
-            painter.setBrush(Qt.NoBrush)
-
-        if self.current_rect:
-            painter.setPen(pen_current)
-            painter.drawRect(self.current_rect)
     def create_draw_roi_window(self)->QDialog:
         window = QDialog()
         layout = QVBoxLayout(window)  # 直接用 QDialog 作為 layout 容器
