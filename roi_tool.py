@@ -12,27 +12,68 @@ from PySide6.QtCore import QPoint,QSize
 from PySide6.QtWidgets import QDialog
 from PySide6.QtGui import QPixmap, QPainter, QBrush, QColor,QImage,QFont, QPolygon
 from PySide6.QtCore import QLineF, QPointF
-
+from PySide6.QtGui import QPolygonF, QPainterPath
+import math
 class ShapeDirect(QLine):
-    def __init__(self, start: QPointF, end: QPointF):
+    def __init__(self, start: QPointF, end: QPointF,arrow_end:QPointF=None):
         super().__init__()
         #圓形（x, y, width, height）
         self.setLine(start.x(), start.y(), end.x(), end.y())
         self.start = start
         self.end = end
+        self.arrow_head = None
         linef = QLineF(start, end)
-        center = linef.center()
-        radius = linef.length() / 2+5
-        diameter = radius * 2
+        self.line_center = linef.center()
+        self.radius = linef.length() / 2+5
+        diameter = self.radius * 2
         
         # 以中心點推導出圓的 (x, y, width, height)
         self.circle = (
-            center.x() - radius,
-            center.y() - radius,
+            self.line_center.x() - self.radius,
+            self.line_center.y() - self.radius,
             diameter,
             diameter
         )
         self.setLine(self.start.x(),self.start.y(),self.end.x(),self.end.y())
+        
+        if arrow_end != None:
+            # self.arrow_line=None
+            self.set_arrow(arrow_end)
+    def set_arrow(self, arrow_end: QPointF, arrow_size=25):
+        """
+        建立箭頭，並限制 arrow_line 不超過圓的半徑。
+        """
+        # 計算中心與半徑
+        center = self.line_center
+        radius = QLineF(self.start, self.end).length() / 2 + 5
+
+        # 向量：center - arrow_end
+        vector = QLineF(arrow_end, center)
+        length = vector.length()
+
+        # 若長度超過半徑，將其縮放
+        if length > radius:
+            vector.setLength(radius)
+            center= vector.p1()  # 起點維持在 arrow_end 方向上，縮短向量
+            center= vector.pointAt(0)  # 重新計算 arrow_end 點
+
+            self.arrow_line = QLineF(arrow_end, center)
+        else:
+            self.arrow_line = QLineF(arrow_end, center)
+        angle = math.radians(-self.arrow_line.angle())
+
+        # 建立箭頭三角形
+        p1 = center
+        p2 = QPointF(
+            center.x() - arrow_size * math.cos(angle - math.pi / 6),
+            center.y() - arrow_size * math.sin(angle - math.pi / 6) 
+        )
+        p3 = QPointF(
+            center.x() - arrow_size * math.cos(angle + math.pi / 6),
+            center.y() - arrow_size * math.sin(angle + math.pi / 6)
+        )
+
+        self.arrow_head = QPolygonF([p1, p2, p3])
 
     def contains(self, point:QPoint):
         px = point.x()
@@ -50,10 +91,10 @@ class ShapeDirect(QLine):
         return self.start
     
     def width(self):
-        return abs(self.end.x()-self.start.x())
+        return self.radius
 
     def height(self):
-        return abs(self.end.y()-self.start.y())
+        return self.radius
 
 class ROIWindow(QLabel):
     def __init__(self):
@@ -69,6 +110,7 @@ class ROIWindow(QLabel):
         self.last_click_pos = None
         self.is_dragging = False
         self.pixmap_orig = None
+        self.draw_angel = False
         self.setStyleSheet("border: 1px solid gray; background-color: lightgray;")
         self.setFixedSize(QSize(1280,720))
     def load_image(self, path):
@@ -136,7 +178,9 @@ class ROIWindow(QLabel):
         self.setFocus()
         pos = event.position().toPoint()
         self.last_click_pos = pos
-
+        if self.draw_angel == True:
+            self.setMouseTracking(False)
+            return
         if event.button() == Qt.LeftButton:
             clicked_index = self.get_rect_index_at(pos)
             if clicked_index is not None:
@@ -166,8 +210,7 @@ class ROIWindow(QLabel):
                 self.current_shape = ShapeDirect(self.start_pos, pos)
             else:
                 self.current_shape = QRect(self.start_pos, pos).normalized()
-            
-            self.update()
+        
         elif self.is_dragging and self.selected_index is not None and self.drag_offset:
             pass
             # rect = self.shape[self.selected_index]
@@ -180,9 +223,17 @@ class ROIWindow(QLabel):
             #     self.shape[self.selected_index] = QRect(new_top_left, rect.size())
             #     # self.current_shape = ShapeDirect(self.start_pos, pos)
             # self.update()
-
+        if self.draw_angel == True:
+            # self.draw_angel == False
+            self.current_shape = self.shape[len(self.shape)-1]
+            self.current_shape.set_arrow(pos)
+        self.update()
     def mouseReleaseEvent(self, event):
         pos = event.position().toPoint()
+        if self.draw_angel == True:
+            self.draw_angel = False
+            self.current_shape.set_arrow(pos)
+            return
         if self.start_pos:
             if self.btn_input_mode.text() == "LINE":
                 self.current_shape = ShapeDirect(self.start_pos, pos)
@@ -190,11 +241,14 @@ class ROIWindow(QLabel):
                 self.current_shape = QRect(self.start_pos, pos).normalized()
 
             if self.current_shape.width() > 15 and self.current_shape.height() > 15:
+                if self.btn_input_mode.text() == "LINE":
+                    self.setMouseTracking(True)
+                    self.draw_angel = True
                 self.history.append(list(self.shape))
                 self.shape.append(self.current_shape)
                 self.future.clear()
-
-            self.start_pos = None
+            if self.draw_angel != True:
+                self.start_pos = None
             self.current_shape = None
         elif self.is_dragging:
             pass
@@ -203,7 +257,9 @@ class ROIWindow(QLabel):
             # self.drag_offset = None
             # self.is_dragging = False
         self.update()
+        
 
+    
     def keyPressEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
             if event.key() == Qt.Key_Z:
@@ -263,6 +319,9 @@ class ROIWindow(QLabel):
                 # 畫圓形
                 x, y, w, h = shape.circle
                 painter.drawEllipse(x, y, w, h)
+                if shape.arrow_head != None:
+                    painter.drawPolygon(shape.arrow_head)
+                    painter.drawLine(shape.arrow_line)
     def _push_history(self):
         self.history.append(list(self.shape))
         self.future.clear()
