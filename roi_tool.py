@@ -317,7 +317,7 @@ class ROIWindow(QLabel):
                 painter.drawLine(shape)
                 # 畫圓形
                 x, y, w, h = shape.circle
-                painter.drawEllipse(x, y, w, h)
+                # painter.drawEllipse(x, y, w, h)
                 if shape.arrow_head != None:
                     painter.drawPolygon(shape.arrow_head)
                     painter.drawLine(shape.arrow_line)
