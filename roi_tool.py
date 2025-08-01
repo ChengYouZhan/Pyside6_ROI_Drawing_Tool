@@ -47,21 +47,16 @@ class ShapeDirect(QLine):
         center = self.line_center
         radius = QLineF(self.start, self.end).length() / 2 + 5
 
-        # 向量：center - arrow_end
-        vector = QLineF(arrow_end, center)
-        length = vector.length()
-
-        # 若長度超過半徑，將其縮放
-        if length > radius:
+        # # 向量：center - arrow_end
+        # vector = QLineF(arrow_end, center)
+        # length = vector.length()
+        vector = QLineF(center, arrow_end)
+        if vector.length() > radius:
             vector.setLength(radius)
-            center= vector.p1()  # 起點維持在 arrow_end 方向上，縮短向量
-            center= vector.pointAt(0)  # 重新計算 arrow_end 點
-
-            self.arrow_line = QLineF(arrow_end, center)
-        else:
-            self.arrow_line = QLineF(arrow_end, center)
+            arrow_end = vector.p2()
+        
+        self.arrow_line = QLineF(arrow_end, center)
         angle = math.radians(-self.arrow_line.angle())
-
         # 建立箭頭三角形
         p1 = center
         p2 = QPointF(
@@ -233,6 +228,8 @@ class ROIWindow(QLabel):
         if self.draw_angel == True:
             self.draw_angel = False
             self.current_shape.set_arrow(pos)
+            self.current_shape=None
+            self.update()
             return
         if self.start_pos:
             if self.btn_input_mode.text() == "LINE":
@@ -314,14 +311,17 @@ class ROIWindow(QLabel):
                 painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
                 painter.setBrush(Qt.NoBrush)
             elif isinstance(shape,ShapeDirect):
+                org_pen = painter.pen()
+                if self.draw_angel == True:                    
+                    painter.setPen(QPen(Qt.blue, 2, Qt.DashLine))
                 painter.drawLine(shape)
-
                 # 畫圓形
                 x, y, w, h = shape.circle
                 painter.drawEllipse(x, y, w, h)
                 if shape.arrow_head != None:
                     painter.drawPolygon(shape.arrow_head)
                     painter.drawLine(shape.arrow_line)
+                painter.setPen(org_pen)
     def _push_history(self):
         self.history.append(list(self.shape))
         self.future.clear()
