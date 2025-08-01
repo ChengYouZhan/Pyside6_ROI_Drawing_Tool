@@ -11,15 +11,57 @@ from PySide6.QtCore import Qt, QRect, QLine
 from PySide6.QtCore import QPoint,QSize
 from PySide6.QtWidgets import QDialog
 from PySide6.QtGui import QPixmap, QPainter, QBrush, QColor,QImage,QFont, QPolygon
+from PySide6.QtCore import QLineF, QPointF
 
+class ShapeDirect(QLine):
+    def __init__(self, start: QPointF, end: QPointF):
+        super().__init__()
+        #圓形（x, y, width, height）
+        self.setLine(start.x(), start.y(), end.x(), end.y())
+        self.start = start
+        self.end = end
+        linef = QLineF(start, end)
+        center = linef.center()
+        radius = linef.length() / 2+5
+        diameter = radius * 2
+        
+        # 以中心點推導出圓的 (x, y, width, height)
+        self.circle = (
+            center.x() - radius,
+            center.y() - radius,
+            diameter,
+            diameter
+        )
+        self.setLine(self.start.x(),self.start.y(),self.end.x(),self.end.y())
+
+    def contains(self, point:QPoint):
+        px = point.x()
+        py = point.y()
+        x, y, w, h = self.circle
+        cx = x + w / 2
+        cy = y + h / 2
+        radius = w / 2  # 假設是圓形（寬高一致）
+
+        dx = px - cx
+        dy = py - cy
+
+        return dx * dx + dy * dy <= radius * radius
+    def topLeft(self):
+        return self.start
+    
+    def width(self):
+        return abs(self.end.x()-self.start.x())
+
+    def height(self):
+        return abs(self.end.y()-self.start.y())
 
 class ROIWindow(QLabel):
     def __init__(self):
         super().__init__()
         self.setFocusPolicy(Qt.StrongFocus)
         self.start_pos = None
-        self.current_rect = None
-        self.rects = []
+        self.current_shape = None
+        self.shape = []
         self.history = []  # undo stack
         self.future = []   # redo stack
         self.selected_index = None
@@ -41,10 +83,11 @@ class ROIWindow(QLabel):
             Qt.SmoothTransformation
         )
         self.setPixmap(scaled_pixmap)
-        self.rects = []
+        self.shape = []
         self.history = []
         self.future = []
         self.update()
+
     def set_image(self, image):
         try:
 
@@ -73,7 +116,7 @@ class ROIWindow(QLabel):
             self.scaled_pixmap = scaled_pixmap  # 改為儲存縮小後圖像
 
             # 清空之前的框
-            self.rects = []
+            self.shape = []
             self.history = []
             self.future = []
             self.update()
@@ -84,7 +127,11 @@ class ROIWindow(QLabel):
         except Exception as e:
             # logger.info(f"Failed to set image: {e}")
             pass
-
+    def switch_mode(self):
+        if self.btn_input_mode.text() == "LINE":
+            self.btn_input_mode.setText("RECT")
+        else:
+            self.btn_input_mode.setText("LINE")
     def mousePressEvent(self, event):
         self.setFocus()
         pos = event.position().toPoint()
@@ -94,18 +141,18 @@ class ROIWindow(QLabel):
             clicked_index = self.get_rect_index_at(pos)
             if clicked_index is not None:
                 if self.selected_index == clicked_index:
-                    rect = self.rects[clicked_index]
+                    rect = self.shape[clicked_index]
                     self.drag_offset = pos - rect.topLeft()
                     self.is_dragging = True
                 else:
                     self.selected_index = clicked_index
                     self.start_pos = pos
-                    self.current_rect = None
+                    self.current_shape = None
                     self.drag_offset = None
                     self.is_dragging = False
             else:
                 self.start_pos = pos
-                self.current_rect = None
+                self.current_shape = None
                 self.selected_index = None
                 self.drag_offset = None
                 self.is_dragging = False
@@ -115,32 +162,46 @@ class ROIWindow(QLabel):
         pos = event.position().toPoint()
         if self.start_pos:
             self.selected_index = None
-            self.current_rect = QRect(self.start_pos, pos).normalized()
-            self.current_rect = QLine(self.start_pos, pos)
+            if self.btn_input_mode.text() == "LINE":
+                self.current_shape = ShapeDirect(self.start_pos, pos)
+            else:
+                self.current_shape = QRect(self.start_pos, pos).normalized()
+            
             self.update()
         elif self.is_dragging and self.selected_index is not None and self.drag_offset:
-            rect = self.rects[self.selected_index]
-            new_top_left = pos - self.drag_offset
-            self.rects[self.selected_index] = QRect(new_top_left, rect.size())
-            self.current_rect = QLine(self.start_pos, pos)
-            self.update()
+            pass
+            # rect = self.shape[self.selected_index]
+            # new_top_left = pos - self.drag_offset
+            # if self.btn_input_mode.text() == "LINE":
+            #     new_top_left = pos - self.drag_offset
+            #     right = rect.end- self.drag_offset
+            #     self.shape[self.selected_index] = ShapeDirect(new_top_left,right)
+            # else:
+            #     self.shape[self.selected_index] = QRect(new_top_left, rect.size())
+            #     # self.current_shape = ShapeDirect(self.start_pos, pos)
+            # self.update()
 
     def mouseReleaseEvent(self, event):
         pos = event.position().toPoint()
         if self.start_pos:
-            rect = QRect(self.start_pos, pos).normalized()
-            self.current_rect = QLine(self.start_pos, pos)
-            if rect.width() > 5 and rect.height() > 5:
-                self.history.append(list(self.rects))
-                self.rects.append(rect)
+            if self.btn_input_mode.text() == "LINE":
+                self.current_shape = ShapeDirect(self.start_pos, pos)
+            else:
+                self.current_shape = QRect(self.start_pos, pos).normalized()
+
+            if self.current_shape.width() > 15 and self.current_shape.height() > 15:
+                self.history.append(list(self.shape))
+                self.shape.append(self.current_shape)
                 self.future.clear()
+
             self.start_pos = None
-            self.current_rect = None
+            self.current_shape = None
         elif self.is_dragging:
-            self.history.append(list(self.rects))
-            self.future.clear()
-            self.drag_offset = None
-            self.is_dragging = False
+            pass
+            # self.history.append(list(self.shape))
+            # self.future.clear()
+            # self.drag_offset = None
+            # self.is_dragging = False
         self.update()
 
     def keyPressEvent(self, event):
@@ -153,7 +214,7 @@ class ROIWindow(QLabel):
                 return
         if event.key() == Qt.Key_Delete and self.selected_index is not None:
             self._push_history()
-            del self.rects[self.selected_index]
+            del self.shape[self.selected_index]
             self.selected_index = None
             self.update()
         elif event.key() == Qt.Key_Q:
@@ -173,49 +234,52 @@ class ROIWindow(QLabel):
         pen_selected = QPen(Qt.green, 2, Qt.DashLine)
         pen_current = QPen(Qt.blue, 2, Qt.DashLine)
 
-        for i, rect in enumerate(self.rects):
-            
+        for i, rect in enumerate(self.shape):            
             painter.setPen(pen_selected if i == self.selected_index else pen_normal)
-            self.draw_shape(painter,rect)
             text = f"id {i+1}"
-            metrics = painter.fontMetrics()
-            text_width = metrics.horizontalAdvance(text) + 6
-            text_height = metrics.height()
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(Qt.white)
-            bg_rect = QRect(rect.topLeft(), QSize(text_width, text_height))
-            painter.drawRoundedRect(bg_rect, 4, 4)
-            # 繪製 ID 文字
-            painter.setPen(Qt.black)
-            painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
-            painter.setBrush(Qt.NoBrush)
+            self.draw_shape(painter,rect,text)
 
-        if self.current_rect:
+        if self.current_shape:
             painter.setPen(pen_current)
-            self.draw_shape(painter,self.current_rect)
+            self.draw_shape(painter,self.current_shape)
 
-    def draw_shape(self,painter:QPainter,shape):
+    def draw_shape(self,painter:QPainter,shape,text=""):
             if isinstance(shape,QRect):
                 painter.drawRect(shape)
-            elif isinstance(shape,QLine):
+                metrics = painter.fontMetrics()
+                text_width = metrics.horizontalAdvance(text) + 6
+                text_height = metrics.height()
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(Qt.white)
+                bg_rect = QRect(shape.topLeft(), QSize(text_width, text_height))
+                painter.drawRoundedRect(bg_rect, 4, 4)
+                # 繪製 ID 文字
+                painter.setPen(Qt.black)
+                painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
+                painter.setBrush(Qt.NoBrush)
+            elif isinstance(shape,ShapeDirect):
                 painter.drawLine(shape)
+
+                # 畫圓形
+                x, y, w, h = shape.circle
+                painter.drawEllipse(x, y, w, h)
     def _push_history(self):
-        self.history.append(list(self.rects))
+        self.history.append(list(self.shape))
         self.future.clear()
 
     def get_rect_index_at(self, pos):
-        if len(self.rects)>0 and self.selected_index:
-            if self.rects[self.selected_index].contains(pos):
+        if len(self.shape)>0 and self.selected_index:
+            if self.shape[self.selected_index].contains(pos):
                 return self.selected_index
-        for i, rect in enumerate(self.rects):
+        for i, rect in enumerate(self.shape):
             if rect.contains(pos):
                 return i
         return None
 
     def cycle_selection_in_overlap(self):
-        if not self.rects or self.last_click_pos is None:
+        if not self.shape or self.last_click_pos is None:
             return
-        overlapping = [i for i, r in enumerate(self.rects) if r.contains(self.last_click_pos)]
+        overlapping = [i for i, r in enumerate(self.shape) if r.contains(self.last_click_pos)]
         if not overlapping:
             return
         if self.selected_index not in overlapping:
@@ -231,7 +295,7 @@ class ROIWindow(QLabel):
 
         # 還原座標
         rois = []
-        for r in self.rects:
+        for r in self.shape:
             x = int(r.x() / self.scale_ratio)
             y = int(r.y() / self.scale_ratio)
             w = int(r.width() / self.scale_ratio)
@@ -245,7 +309,7 @@ class ROIWindow(QLabel):
 
         # 還原座標
         rois = []
-        for r in self.rects:
+        for r in self.shape:
             x = int(r.x() / self.scale_ratio)
             y = int(r.y() / self.scale_ratio)
             w = int(r.width() / self.scale_ratio)
@@ -262,20 +326,20 @@ class ROIWindow(QLabel):
         if path:
             with open(path, 'r') as f:
                 rois = json.load(f)
-        self.rects = [QRect(r["x"], r["y"], r["width"], r["height"]) for r in rois]
-        # self.current_rect = QLine(self.start_pos, pos).normalized()
+        self.shape = [QRect(r["x"], r["y"], r["width"], r["height"]) for r in rois]
+        # self.current_rect = ShapeDirect(self.start_pos, pos).normalized()
         self.update()
 
     def undo(self):
         if self.history:
-            self.future.append(list(self.rects))
-            self.rects = self.history.pop()
+            self.future.append(list(self.shape))
+            self.shape = self.history.pop()
             self.update()
 
     def redo(self):
         if self.future:
-            self.history.append(list(self.rects))
-            self.rects = self.future.pop()
+            self.history.append(list(self.shape))
+            self.shape = self.future.pop()
             self.update()
 
 
@@ -287,18 +351,20 @@ class ROIWindow(QLabel):
 
         # 控制列按鈕
         btn_layout = QHBoxLayout()
+        self.btn_input_mode = QPushButton("LINE")
         btn_load_image = QPushButton("Load Image")
         btn_load_json = QPushButton("Load ROI")
         btn_save = QPushButton("Save ROI")
         btn_undo = QPushButton("Undo")
         btn_redo = QPushButton("Redo")
 
+        btn_layout.addWidget(self.btn_input_mode)
         btn_layout.addWidget(btn_load_image)
         btn_layout.addWidget(btn_load_json)
         btn_layout.addWidget(btn_save)
         btn_layout.addWidget(btn_undo)
         btn_layout.addWidget(btn_redo)
-
+        self.btn_input_mode.clicked.connect(self.switch_mode)
         btn_load_image.clicked.connect(lambda: canvas.load_image(QFileDialog.getOpenFileName(window, "Select Image", "", "Images (*.png *.jpg *.bmp)")[0]))
         btn_load_json.clicked.connect(canvas.load_rois)
         btn_save.clicked.connect(canvas.save_rois)
