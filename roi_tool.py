@@ -46,7 +46,8 @@ class Polygon:
 
         if len(points) < 2:
             return  # 不足兩點，無法畫圖
-
+        for p in self.points:
+            painter.drawEllipse(p.x()-15, p.y()-15, 30, 30)
         poly = QPolygonF(points)
 
         # painter.setPen(QPen(Qt.black, 2))
@@ -396,6 +397,14 @@ class ROIWindow(QLabel):
             self.draw_shape(painter,self.current_shape)
 
     def draw_shape(self,painter:QPainter,shape,text="id ?"):
+
+        if isinstance(shape,QRect):
+            painter.drawRect(shape)
+        elif isinstance(shape,ShapeDirect):
+            shape.paint(painter)
+        elif isinstance(shape,Polygon):
+            shape.paint(painter)
+            
         now_pen = painter.pen()
         metrics = painter.fontMetrics()
         text_width = metrics.horizontalAdvance(text) + 6
@@ -410,12 +419,7 @@ class ROIWindow(QLabel):
         painter.setBrush(Qt.NoBrush)
         painter.setPen(now_pen)
 
-        if isinstance(shape,QRect):
-            painter.drawRect(shape)
-        elif isinstance(shape,ShapeDirect):
-            shape.paint(painter)
-        elif isinstance(shape,Polygon):
-            shape.paint(painter)
+
     def _push_history(self):
         self.history.append(list(self.shape))
         self.future.clear()
