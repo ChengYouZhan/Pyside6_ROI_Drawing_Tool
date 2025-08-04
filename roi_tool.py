@@ -404,7 +404,7 @@ class ROIWindow(QLabel):
             shape.paint(painter)
         elif isinstance(shape,Polygon):
             shape.paint(painter)
-            
+
         now_pen = painter.pen()
         metrics = painter.fontMetrics()
         text_width = metrics.horizontalAdvance(text) + 6
@@ -505,7 +505,7 @@ class ROIWindow(QLabel):
         layout = QHBoxLayout(window)  # 直接用 QDialog 作為 layout 容器
 
         canvas = self
-        
+        window.setWindowIcon(self.icon_polygon)
         # 控制列按鈕
         layout_control =QVBoxLayout()
         btn_layout = QVBoxLayout()
