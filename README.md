@@ -1,7 +1,7 @@
 # ROI-Drawing-APP
 Based on PyQT5; Drawing a ROI on frame. 一款基于PyQT5开发的ROI绘制小程序。
 
-![](data/draw_roi.gif)
+![](data\ROI_TOOL_DEMO.gif)
 
 ## 如何使用：
 
