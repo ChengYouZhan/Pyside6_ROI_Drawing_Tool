@@ -15,6 +15,7 @@ from PySide6.QtCore import QLineF, QPointF
 from PySide6.QtGui import QPolygonF, QPainterPath
 import math
 from typing import Optional, List
+from PySide6.QtGui import QIcon
 
 class Polygon:
     def __init__(self, start: List[QPointF] = None):
@@ -153,7 +154,10 @@ class ROIWindow(QLabel):
         self.pixmap_orig = None
         self.draw_angel = False
         self.setStyleSheet("border: 1px solid gray; background-color: lightgray;")
-        self.setFixedSize(QSize(1280,720))
+        self.setFixedSize(QSize(1100,720))
+        self.icon_square = QIcon("icon/square.png")
+        self.icon_polygon = QIcon("icon/polygon.png")
+        self.icon_arrow = QIcon("icon/arrow.png")
     def load_image(self, path):
         self.pixmap_orig = QPixmap("app_resource/emplus_logo_orange.jpg")
         label_size = self.size()
@@ -211,19 +215,23 @@ class ROIWindow(QLabel):
             # logger.info(f"Failed to set image: {e}")
             pass
     def switch_mode(self):
-        if self.btn_input_mode.text() == "LINE":
+        if self.btn_input_mode.text() == "DIRECT":
             self.btn_input_mode.setText("POLY")
+            self.btn_input_mode.setIcon(self.icon_polygon)
         elif self.btn_input_mode.text() == "POLY":
             self.btn_input_mode.setText("RECT")
+            self.btn_input_mode.setIcon(self.icon_square)  # 你的圖片路徑
+
         else:
-            self.btn_input_mode.setText("LINE")
+            self.btn_input_mode.setText("DIRECT")
+            self.btn_input_mode.setIcon(self.icon_arrow)
     def mousePressEvent(self, event):
 
         self.setFocus()
         pos = event.position().toPoint()
         self.last_click_pos = pos
         if self.draw_angel == True:
-            if self.btn_input_mode.text() == "LINE":
+            if self.btn_input_mode.text() == "DIRECT":
                 self.setMouseTracking(False)
                 return
             if self.btn_input_mode.text() == "POLY":
@@ -253,7 +261,7 @@ class ROIWindow(QLabel):
         pos = event.position().toPoint()
         if self.draw_angel == True:
             # self.draw_angel == False
-            if self.btn_input_mode.text() == "LINE":
+            if self.btn_input_mode.text() == "DIRECT":
                 self.current_shape = self.shape[len(self.shape)-1]
                 self.shape[len(self.shape)-1]
                 self.current_shape.set_arrow(pos)
@@ -268,7 +276,7 @@ class ROIWindow(QLabel):
         
         if self.start_pos:
             self.selected_index = None
-            if self.btn_input_mode.text() == "LINE":
+            if self.btn_input_mode.text() == "DIRECT":
                 self.current_shape = ShapeDirect(self.start_pos, pos)
             elif self.btn_input_mode.text() == "POLY":
                 self.current_shape = Polygon([self.start_pos,pos])
@@ -279,7 +287,7 @@ class ROIWindow(QLabel):
             pass
             # rect = self.shape[self.selected_index]
             # new_top_left = pos - self.drag_offset
-            # if self.btn_input_mode.text() == "LINE":
+            # if self.btn_input_mode.text() == "DIRECT":
             #     new_top_left = pos - self.drag_offset
             #     right = rect.end- self.drag_offset
             #     self.shape[self.selected_index] = ShapeDirect(new_top_left,right)
@@ -291,7 +299,7 @@ class ROIWindow(QLabel):
     def mouseReleaseEvent(self, event):
         pos = event.position().toPoint()
         if self.draw_angel == True:
-            if self.btn_input_mode.text() == "LINE":
+            if self.btn_input_mode.text() == "DIRECT":
                 self.draw_angel = False
                 self.current_shape.set_arrow(pos)
                 self.current_shape=None
@@ -306,7 +314,7 @@ class ROIWindow(QLabel):
                 return
             
         if self.start_pos:
-            if self.btn_input_mode.text() == "LINE":
+            if self.btn_input_mode.text() == "DIRECT":
                 self.current_shape = ShapeDirect(self.start_pos, pos)
             elif self.btn_input_mode.text() == "POLY":
                 self.current_shape = Polygon([self.start_pos,pos])
@@ -314,7 +322,7 @@ class ROIWindow(QLabel):
                 self.current_shape = QRect(self.start_pos, pos).normalized()
 
             if self.current_shape.width() > 15 and self.current_shape.height() > 15:
-                if self.btn_input_mode.text() == "LINE":
+                if self.btn_input_mode.text() == "DIRECT":
                     self.setMouseTracking(True)
                     self.draw_angel = True
                 elif self.btn_input_mode.text() == "POLY":
@@ -416,9 +424,9 @@ class ROIWindow(QLabel):
         if len(self.shape)>0 and self.selected_index:
             if self.shape[self.selected_index].contains(pos):
                 return self.selected_index
-        for i, rect in enumerate(self.shape):
+        for i, rect in enumerate(reversed(self.shape)):
             if rect.contains(pos):
-                return i
+                return len(self.shape) - 1 - i
         return None
 
     def cycle_selection_in_overlap(self):
@@ -490,36 +498,74 @@ class ROIWindow(QLabel):
 
     def create_draw_roi_window(self)->QDialog:
         window = QDialog()
-        layout = QVBoxLayout(window)  # 直接用 QDialog 作為 layout 容器
+        layout = QHBoxLayout(window)  # 直接用 QDialog 作為 layout 容器
 
         canvas = self
-
+        
         # 控制列按鈕
-        btn_layout = QHBoxLayout()
-        self.btn_input_mode = QPushButton("LINE")
+        layout_control =QVBoxLayout()
+        btn_layout = QVBoxLayout()
+        lbl = QLabel("Drawing Mode:")
+        from PySide6.QtGui import QFontMetrics
+        font_metrics =  QFontMetrics(lbl.font())
+        lbl.setFixedHeight(font_metrics.height())
+        btn_layout.addWidget(lbl)
+        self.btn_input_mode = QPushButton("DIRECT")
+        btn_layout.addWidget(self.btn_input_mode)
+
+        
+
+        lbl = QLabel("Tool:")
+        lbl.setFixedHeight(font_metrics.height())
+        btn_layout.addWidget(lbl)
         btn_load_image = QPushButton("Load Image")
         btn_load_json = QPushButton("Load ROI")
         btn_save = QPushButton("Save ROI")
         btn_undo = QPushButton("Undo")
         btn_redo = QPushButton("Redo")
-
-        btn_layout.addWidget(self.btn_input_mode)
+        label_layout = QVBoxLayout()
+        help_text = (
+    "<b>Usage Instructions:</b><br><br>"
+    "• Click the 'Drawing Mode' button to switch drawing modes.<br>"
+    "• Click on a shape to select an existing shape.<br>"
+    "• The selected shape will be highlighted in "
+    "<span style='color:green; font-weight:bold;'>green</span>.<br><br>"
+    "<b>Keyboard Shortcuts:</b><br>"
+    "Q- Cycle through overlapping shapes<br>"
+    '<span style="color:#999;">——————————————————</span><br>'
+    "Delete - Delete the selected shape<br>"
+    '<span style="color:#999;">——————————————————</span><br>'
+    "Ctrl + Z - Undo the last action<br>"
+    '<span style="color:#999;">——————————————————</span><br>'
+    "Ctrl + Y - Redo the previously undone action"
+        )
+        lbl_manual = QLabel(help_text)
+        lbl_manual.setTextFormat(Qt.RichText)  # ✅ 啟用 HTML 格式
+        lbl_manual.setAlignment(Qt.AlignmentFlag.AlignTop)
+        lbl_manual.setFixedWidth(300)
+        lbl_manual.setWordWrap(True)
+        label_layout.addWidget(lbl_manual)
+        
         btn_layout.addWidget(btn_load_image)
         btn_layout.addWidget(btn_load_json)
         btn_layout.addWidget(btn_save)
         btn_layout.addWidget(btn_undo)
         btn_layout.addWidget(btn_redo)
         self.btn_input_mode.clicked.connect(self.switch_mode)
+        self.btn_input_mode.setIcon(self.icon_arrow)
+        self.btn_input_mode.setIconSize(QSize(24, 24))        # 設定圖示大小（預設可能太小）
         btn_load_image.clicked.connect(lambda: canvas.load_image(QFileDialog.getOpenFileName(window, "Select Image", "", "Images (*.png *.jpg *.bmp)")[0]))
         btn_load_json.clicked.connect(canvas.load_rois)
         btn_save.clicked.connect(canvas.save_rois)
         btn_undo.clicked.connect(canvas.undo)
         btn_redo.clicked.connect(canvas.redo)
 
-        layout.addLayout(btn_layout)
+        layout_control.addLayout(btn_layout)
+        layout_control.addLayout(label_layout)
+        layout.addLayout(layout_control)
         layout.addWidget(canvas)
         window.setWindowTitle("ROI Draw Tool")
-        window.resize(1000, 700)
+        window.resize(1300, 700)
         return window
         
 # 主程式
