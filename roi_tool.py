@@ -14,6 +14,44 @@ from PySide6.QtGui import QPixmap, QPainter, QBrush, QColor,QImage,QFont, QPolyg
 from PySide6.QtCore import QLineF, QPointF
 from PySide6.QtGui import QPolygonF, QPainterPath
 import math
+from typing import Optional, List
+
+class Polygon:
+    def __init__(self, start: List[QPointF] = None):
+        self.start = start or []
+
+    def contains(self, point:QPoint):
+        if len(self.start)<3:
+            return False
+        poly= QPolygonF(self.start)
+
+        return poly.containsPoint(point,Qt.WindingFill)
+    def new_point(self):
+        self.start.append(self.start[self.get_last_point_index()])
+
+    def get_last_point_index(self):
+        return len(self.start)-1
+    def topLeft(self):
+        return self.start[0]
+    
+    def width(self):
+        return QLineF(self.start[0], self.start[1]).length()
+
+    def height(self):
+        return QLineF(self.start[0], self.start[1]).length()
+    def paint(self, painter: QPainter):
+        # 合併兩段為一個完整的多邊形
+        points = self.start 
+
+        if len(points) < 2:
+            return  # 不足兩點，無法畫圖
+
+        poly = QPolygonF(points)
+
+        # painter.setPen(QPen(Qt.black, 2))
+        # painter.setBrush(QColor(255, 255, 100, 128))  # 淡黃色半透明
+        painter.drawPolygon(poly)
+
 class ShapeDirect(QLine):
     def __init__(self, start: QPointF, end: QPointF,arrow_end:QPointF=None):
         super().__init__()
@@ -90,6 +128,14 @@ class ShapeDirect(QLine):
 
     def height(self):
         return self.radius
+    def paint(self,painter:QPainter):
+        painter.drawLine(self)
+        # 畫圓形
+        # x, y, w, h = self.circle
+        # painter.drawEllipse(x, y, w, h)
+        if self.arrow_head != None:
+            painter.drawPolygon(self.arrow_head)
+            painter.drawLine(self.arrow_line)
 
 class ROIWindow(QLabel):
     def __init__(self):
@@ -166,16 +212,22 @@ class ROIWindow(QLabel):
             pass
     def switch_mode(self):
         if self.btn_input_mode.text() == "LINE":
+            self.btn_input_mode.setText("POLY")
+        elif self.btn_input_mode.text() == "POLY":
             self.btn_input_mode.setText("RECT")
         else:
             self.btn_input_mode.setText("LINE")
     def mousePressEvent(self, event):
+
         self.setFocus()
         pos = event.position().toPoint()
         self.last_click_pos = pos
         if self.draw_angel == True:
-            self.setMouseTracking(False)
-            return
+            if self.btn_input_mode.text() == "LINE":
+                self.setMouseTracking(False)
+                return
+            if self.btn_input_mode.text() == "POLY":
+                return
         if event.button() == Qt.LeftButton:
             clicked_index = self.get_rect_index_at(pos)
             if clicked_index is not None:
@@ -199,10 +251,27 @@ class ROIWindow(QLabel):
 
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
+        if self.draw_angel == True:
+            # self.draw_angel == False
+            if self.btn_input_mode.text() == "LINE":
+                self.current_shape = self.shape[len(self.shape)-1]
+                self.shape[len(self.shape)-1]
+                self.current_shape.set_arrow(pos)
+            elif self.btn_input_mode.text() == "POLY":
+                self.current_shape = self.shape[len(self.shape)-1]
+                self.current_shape:Polygon
+                p = self.current_shape.get_last_point_index()
+                self.current_shape.start[p] = pos
+            self.update()
+            return
+
+        
         if self.start_pos:
             self.selected_index = None
             if self.btn_input_mode.text() == "LINE":
                 self.current_shape = ShapeDirect(self.start_pos, pos)
+            elif self.btn_input_mode.text() == "POLY":
+                self.current_shape = Polygon([self.start_pos,pos])
             else:
                 self.current_shape = QRect(self.start_pos, pos).normalized()
         
@@ -217,29 +286,40 @@ class ROIWindow(QLabel):
             # else:
             #     self.shape[self.selected_index] = QRect(new_top_left, rect.size())
             #     # self.current_shape = ShapeDirect(self.start_pos, pos)
-            # self.update()
-        if self.draw_angel == True:
-            # self.draw_angel == False
-            self.current_shape = self.shape[len(self.shape)-1]
-            self.current_shape.set_arrow(pos)
         self.update()
+
     def mouseReleaseEvent(self, event):
         pos = event.position().toPoint()
         if self.draw_angel == True:
-            self.draw_angel = False
-            self.current_shape.set_arrow(pos)
-            self.current_shape=None
-            self.update()
-            return
+            if self.btn_input_mode.text() == "LINE":
+                self.draw_angel = False
+                self.current_shape.set_arrow(pos)
+                self.current_shape=None
+                self.update()
+                return
+            elif self.btn_input_mode.text() == "POLY":
+                self.current_shape:Polygon
+                # self.current_shape = Polygon([self.start_pos], [pos])
+            #     self.current_shape.start.append(pos)
+                self.current_shape.start.append(pos)
+                self.update()
+                return
+            
         if self.start_pos:
             if self.btn_input_mode.text() == "LINE":
                 self.current_shape = ShapeDirect(self.start_pos, pos)
+            elif self.btn_input_mode.text() == "POLY":
+                self.current_shape = Polygon([self.start_pos,pos])
             else:
                 self.current_shape = QRect(self.start_pos, pos).normalized()
 
             if self.current_shape.width() > 15 and self.current_shape.height() > 15:
                 if self.btn_input_mode.text() == "LINE":
                     self.setMouseTracking(True)
+                    self.draw_angel = True
+                elif self.btn_input_mode.text() == "POLY":
+                    self.setMouseTracking(True)
+                    self.current_shape.new_point()
                     self.draw_angel = True
                 self.history.append(list(self.shape))
                 self.shape.append(self.current_shape)
@@ -255,7 +335,15 @@ class ROIWindow(QLabel):
             # self.is_dragging = False
         self.update()
         
-
+    def mouseDoubleClickEvent(self, event):
+        pos = event.position().toPoint()
+        self.last_click_pos = pos
+        if self.draw_angel == True:
+            self.draw_angel = False
+            if self.btn_input_mode.text() == "POLY":
+                self.setMouseTracking(False)
+                self.start_pos = None
+        return super().mouseDoubleClickEvent(event)
     
     def keyPressEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
@@ -290,38 +378,36 @@ class ROIWindow(QLabel):
         for i, rect in enumerate(self.shape):            
             painter.setPen(pen_selected if i == self.selected_index else pen_normal)
             text = f"id {i+1}"
+            if self.current_shape is rect :
+                continue
             self.draw_shape(painter,rect,text)
 
         if self.current_shape:
             painter.setPen(pen_current)
+
             self.draw_shape(painter,self.current_shape)
 
-    def draw_shape(self,painter:QPainter,shape,text=""):
-            if isinstance(shape,QRect):
-                painter.drawRect(shape)
-                metrics = painter.fontMetrics()
-                text_width = metrics.horizontalAdvance(text) + 6
-                text_height = metrics.height()
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(Qt.white)
-                bg_rect = QRect(shape.topLeft(), QSize(text_width, text_height))
-                painter.drawRoundedRect(bg_rect, 4, 4)
-                # 繪製 ID 文字
-                painter.setPen(Qt.black)
-                painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
-                painter.setBrush(Qt.NoBrush)
-            elif isinstance(shape,ShapeDirect):
-                org_pen = painter.pen()
-                if self.draw_angel == True:                    
-                    painter.setPen(QPen(Qt.blue, 2, Qt.DashLine))
-                painter.drawLine(shape)
-                # 畫圓形
-                x, y, w, h = shape.circle
-                # painter.drawEllipse(x, y, w, h)
-                if shape.arrow_head != None:
-                    painter.drawPolygon(shape.arrow_head)
-                    painter.drawLine(shape.arrow_line)
-                painter.setPen(org_pen)
+    def draw_shape(self,painter:QPainter,shape,text="id ?"):
+        now_pen = painter.pen()
+        metrics = painter.fontMetrics()
+        text_width = metrics.horizontalAdvance(text) + 6
+        text_height = metrics.height()
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(Qt.white)
+        bg_rect = QRect(shape.topLeft(), QSize(text_width, text_height))
+        painter.drawRoundedRect(bg_rect, 4, 4)
+        # 繪製 ID 文字
+        painter.setPen(Qt.black)
+        painter.drawText(bg_rect.adjusted(3, 0, 0, 0), Qt.AlignVCenter, text)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(now_pen)
+
+        if isinstance(shape,QRect):
+            painter.drawRect(shape)
+        elif isinstance(shape,ShapeDirect):
+            shape.paint(painter)
+        elif isinstance(shape,Polygon):
+            shape.paint(painter)
     def _push_history(self):
         self.history.append(list(self.shape))
         self.future.clear()
