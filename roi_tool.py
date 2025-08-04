@@ -19,30 +19,30 @@ from PySide6.QtGui import QIcon
 
 class Polygon:
     def __init__(self, start: List[QPointF] = None):
-        self.start = start or []
+        self.points = start or []
 
     def contains(self, point:QPoint):
-        if len(self.start)<3:
+        if len(self.points)<3:
             return False
-        poly= QPolygonF(self.start)
+        poly= QPolygonF(self.points)
 
         return poly.containsPoint(point,Qt.WindingFill)
     def new_point(self):
-        self.start.append(self.start[self.get_last_point_index()])
+        self.points.append(self.points[self.get_last_point_index()])
 
     def get_last_point_index(self):
-        return len(self.start)-1
+        return len(self.points)-1
     def topLeft(self):
-        return self.start[0]
+        return self.points[0]
     
     def width(self):
-        return QLineF(self.start[0], self.start[1]).length()
+        return QLineF(self.points[0], self.points[1]).length()
 
     def height(self):
-        return QLineF(self.start[0], self.start[1]).length()
+        return QLineF(self.points[0], self.points[1]).length()
     def paint(self, painter: QPainter):
         # 合併兩段為一個完整的多邊形
-        points = self.start 
+        points = self.points 
 
         if len(points) < 2:
             return  # 不足兩點，無法畫圖
@@ -269,7 +269,7 @@ class ROIWindow(QLabel):
                 self.current_shape = self.shape[len(self.shape)-1]
                 self.current_shape:Polygon
                 p = self.current_shape.get_last_point_index()
-                self.current_shape.start[p] = pos
+                self.current_shape.points[p] = pos
             self.update()
             return
 
@@ -309,7 +309,7 @@ class ROIWindow(QLabel):
                 self.current_shape:Polygon
                 # self.current_shape = Polygon([self.start_pos], [pos])
             #     self.current_shape.start.append(pos)
-                self.current_shape.start.append(pos)
+                self.current_shape.points.append(pos)
                 self.update()
                 return
             
