@@ -33,8 +33,8 @@ class Polygon:
     def get_last_point_index(self):
         return len(self.points)-1
     def topLeft(self):
-        return self.points[0]
-    
+        # return self.points[0].toPoint()
+        return QPoint(self.points[0].x(),self.points[0].y())
     def width(self):
         return QLineF(self.points[0], self.points[1]).length()
 
@@ -53,7 +53,8 @@ class Polygon:
         # painter.setPen(QPen(Qt.black, 2))
         # painter.setBrush(QColor(255, 255, 100, 128))  # 淡黃色半透明
         painter.drawPolygon(poly)
-
+    def get_roi_points(self):
+        return self.points.copy()
 class ShapeDirect(QLine):
     def __init__(self, start: QPointF, end: QPointF,arrow_end:QPointF=None):
         super().__init__()
@@ -79,12 +80,13 @@ class ShapeDirect(QLine):
         if arrow_end != None:
             # self.arrow_line=None
             self.set_arrow(arrow_end)
+    def get_roi_points(self):
+        return self.start,self.end,self.arrow_line.p2(),self.arrow_line.p1()
     def set_arrow(self, arrow_end: QPointF, arrow_size=25):
         """
         建立箭頭，並限制 arrow_line 不超過圓的半徑。
         """
-        # 計算中心與半徑
-        center = self.line_center
+        center = QLineF(self.start, self.end).center()
         radius = QLineF(self.start, self.end).length() / 2 + 5
 
         # # 向量：center - arrow_end
@@ -123,8 +125,8 @@ class ShapeDirect(QLine):
 
         return dx * dx + dy * dy <= radius * radius
     def topLeft(self):
-        return self.start
-    
+        # return self.start.toPoint()
+        return QPoint(self.start.x(),self.start.y())
     def width(self):
         return self.radius
 
@@ -356,10 +358,10 @@ class ROIWindow(QLabel):
     
     def keyPressEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
-            if event.key() == Qt.Key_Z:
+            if event.key() == Qt.Key.Key_Z:
                 self.undo()
                 return
-            elif event.key() == Qt.Key_Y:
+            elif event.key() == Qt.Key.Key_Y:
                 self.redo()
                 return
         if event.key() == Qt.Key_Delete and self.selected_index is not None:
@@ -370,7 +372,13 @@ class ROIWindow(QLabel):
         elif event.key() == Qt.Key_Q:
             self.cycle_selection_in_overlap()
              
-
+        if event.key() == Qt.Key.Key_Escape and self.draw_angel== True:
+                print("press esc")
+                self.draw_angel= False
+                self.setMouseTracking(False)
+                self.shape.remove(self.shape[len(self.shape)-1])
+                self.current_shape = None
+                self.start_pos = None
         self.update()
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -447,31 +455,46 @@ class ROIWindow(QLabel):
         self.update()
     def get_rois(self)->dict:
         if not hasattr(self, "scale_ratio") or self.scale_ratio == 0:
-            logger.info("尚未設定縮放比例，無法還原座標")
+            # logger.info("尚未設定縮放比例，無法還原座標")
             return
 
         # 還原座標
         rois = []
-        for r in self.shape:
-            x = int(r.x() / self.scale_ratio)
-            y = int(r.y() / self.scale_ratio)
-            w = int(r.width() / self.scale_ratio)
-            h = int(r.height() / self.scale_ratio)
-            rois.append({"x": x, "y": y, "width": w, "height": h})
+        for i,r in enumerate(self.shape):
+            if isinstance(r,QRect):
+                x = int(r.x() / self.scale_ratio)
+                y = int(r.y() / self.scale_ratio)
+                w = int(r.width() / self.scale_ratio)
+                h = int(r.height() / self.scale_ratio)
+                rois.append({"shape":f"RECT-{i}","x": x, "y": y, "width": w, "height": h})
+            elif isinstance(r, ShapeDirect):
+                p1, p2, p3, p4 = r.get_roi_points()
+                rois.append({
+                    "shape": f"DIRECT-{i}",
+                    "x1": int(p1.x() / self.scale_ratio), "y1": int(p1.y() / self.scale_ratio),
+                    "x2": int(p2.x() / self.scale_ratio), "y2": int(p2.y() / self.scale_ratio),
+                    "x3": int(p3.x() / self.scale_ratio), "y3": int(p3.y() / self.scale_ratio),
+                    "x4": int(p4.x() / self.scale_ratio), "y4": int(p4.y() / self.scale_ratio)
+                })
+
+            elif isinstance(r, Polygon):
+                points = r.get_roi_points()
+                scaled_points = [
+                    {"x": int(pt.x() / self.scale_ratio), "y": int(pt.y() / self.scale_ratio)}
+                    for pt in points
+                ]
+                rois.append({
+                    "shape": f"POLYGON-{i}",
+                    "points": scaled_points
+                })
         return rois
     def save_rois(self):
         if not hasattr(self, "scale_ratio") or self.scale_ratio == 0:
-            logger.info("尚未設定縮放比例，無法還原座標")
+            # logger.info("尚未設定縮放比例，無法還原座標")
             return
 
         # 還原座標
-        rois = []
-        for r in self.shape:
-            x = int(r.x() / self.scale_ratio)
-            y = int(r.y() / self.scale_ratio)
-            w = int(r.width() / self.scale_ratio)
-            h = int(r.height() / self.scale_ratio)
-            rois.append({"x": x, "y": y, "width": w, "height": h})
+        rois = self.get_rois()       
 
         path, _ = QFileDialog.getSaveFileName(self, "Save ROI", "rois.json", "JSON file (*.json)")
         if path:
@@ -479,12 +502,56 @@ class ROIWindow(QLabel):
                 json.dump(rois, f, indent=4, ensure_ascii=False)
 
     def load_rois(self):
+
         path, _ = QFileDialog.getOpenFileName(self, "Load ROI", "", "JSON file (*.json)")
-        if path:
-            with open(path, 'r') as f:
-                rois = json.load(f)
-        self.shape = [QRect(r["x"], r["y"], r["width"], r["height"]) for r in rois]
-        # self.current_rect = ShapeDirect(self.start_pos, pos).normalized()
+        if not path:
+            return
+
+        with open(path, 'r') as f:
+            rois = json.load(f)
+
+        self.shape = []
+
+        for r in rois:
+            shape_type = r.get("shape", "")
+
+            if shape_type.startswith("RECT"):
+                try:
+                    x = int(r["x"] * self.scale_ratio)
+                    y = int(r["y"] * self.scale_ratio)
+                    w = int(r["width"] * self.scale_ratio)
+                    h = int(r["height"] * self.scale_ratio)
+                    rect = QRect(x, y, w, h)
+                    self.shape.append(rect)
+                except KeyError:
+                    print("Invalid RECT shape format.")
+
+            elif shape_type.startswith("DIRECT"):
+                try:
+                    p1 = QPointF(r["x1"] * self.scale_ratio, r["y1"] * self.scale_ratio)
+                    p2 = QPointF(r["x2"] * self.scale_ratio, r["y2"] * self.scale_ratio)
+                    p3 = QPointF(r["x3"] * self.scale_ratio, r["y3"] * self.scale_ratio)
+                    p4 = QPointF(r["x4"] * self.scale_ratio, r["y4"] * self.scale_ratio)
+                    direct = ShapeDirect(p1, p2)
+                    direct.set_arrow(p4)
+                    self.shape.append(direct)
+                except KeyError:
+                    print("Invalid DIRECT shape format.")
+
+            elif shape_type.startswith("POLYGON"):
+                try:
+                    points = [
+                        QPointF(pt["x"] * self.scale_ratio, pt["y"] * self.scale_ratio)
+                        for pt in r["points"]
+                    ]
+                    polygon = Polygon(points)
+                    self.shape.append(polygon)
+                except (KeyError, TypeError):
+                    print("Invalid POLYGON shape format.")
+
+            else:
+                print(f"Unknown shape type: {shape_type}")
+
         self.update()
 
     def undo(self):
@@ -522,7 +589,7 @@ class ROIWindow(QLabel):
         lbl = QLabel("Tool:")
         lbl.setFixedHeight(font_metrics.height())
         btn_layout.addWidget(lbl)
-        btn_load_image = QPushButton("Load Image")
+        # btn_load_image = QPushButton("Load Image")
         btn_load_json = QPushButton("Load ROI")
         btn_save = QPushButton("Save ROI")
         btn_undo = QPushButton("Undo")
@@ -550,7 +617,7 @@ class ROIWindow(QLabel):
         lbl_manual.setWordWrap(True)
         label_layout.addWidget(lbl_manual)
         
-        btn_layout.addWidget(btn_load_image)
+        # btn_layout.addWidget(btn_load_image)
         btn_layout.addWidget(btn_load_json)
         btn_layout.addWidget(btn_save)
         btn_layout.addWidget(btn_undo)
@@ -558,7 +625,7 @@ class ROIWindow(QLabel):
         self.btn_input_mode.clicked.connect(self.switch_mode)
         self.btn_input_mode.setIcon(self.icon_arrow)
         self.btn_input_mode.setIconSize(QSize(24, 24))        # 設定圖示大小（預設可能太小）
-        btn_load_image.clicked.connect(lambda: canvas.load_image(QFileDialog.getOpenFileName(window, "Select Image", "", "Images (*.png *.jpg *.bmp)")[0]))
+        # btn_load_image.clicked.connect(lambda: canvas.load_image(QFileDialog.getOpenFileName(window, "Select Image", "", "Images (*.png *.jpg *.bmp)")[0]))
         btn_load_json.clicked.connect(canvas.load_rois)
         btn_save.clicked.connect(canvas.save_rois)
         btn_undo.clicked.connect(canvas.undo)
