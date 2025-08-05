@@ -14,10 +14,28 @@ Based on PyQT6; Drawing a ROI on frame.
 
 ## Software Usage Process:
 
-1. Load Configuration: Select "Open/Change Configuration" from the "File" menu.
-2. Select Source: Choose the required image or video stream from the configuration.
-3. Draw ROI: Use the mouse to operate:
-- Continue to click the left button to draw.
-- Click the right button to close the contour.
-- Click the middle button to clear the current contour.
-4. Control Drawing Actions: Use the buttons on the toolbar to start, end, or clear drawing.
+## 📘 **Usage Instructions**
+
+- Click the **`Drawing Mode`** button to switch drawing modes.  
+- Click and drag your mouse to start drawing.  
+- Click on a shape to select an existing shape.  
+- The selected shape will be highlighted in **🟩 green**.
+
+---
+
+## ⌨️ **Keyboard Shortcuts**
+
+| Key            | Action                                           |
+|----------------|--------------------------------------------------|
+| **Q**          | Cycle through overlapping shapes                 |
+| **Delete**     | Delete the selected shape                        |
+| **Ctrl + Z**   | Undo the last action                             |
+| **Ctrl + Y**   | Redo the previously undone action                |
+| **Esc**        | Stop/cancel current drawing operation            |
+
+---
+
+## 🔺 **Polygon Drawing Mode**
+
+- **Double-click** to finish polygon drawing  
+- **Backspace** while drawing a polygon to remove the last point

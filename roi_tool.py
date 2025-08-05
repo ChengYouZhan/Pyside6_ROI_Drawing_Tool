@@ -482,11 +482,12 @@ class ROIWindow(QLabel):
         rois = []
         for i,r in enumerate(self.shape):
             if isinstance(r,QRect):
-                x = int(r.x() / self.scale_ratio)
-                y = int(r.y() / self.scale_ratio)
-                w = int(r.width() / self.scale_ratio)
-                h = int(r.height() / self.scale_ratio)
-                rois.append({"roi_id":f"RECT-{i}","x": x, "y": y, "width": w, "height": h})
+                x1= int(r.x() / self.scale_ratio)
+                y1 = int(r.y() / self.scale_ratio)
+                x2 = int(r.right() / self.scale_ratio)
+                y2 = int(r.bottom() / self.scale_ratio)
+                
+                rois.append({"roi_id":f"RECT-{i}","x1": x1, "y1": y1, "x2": x2, "y2": y2})
             elif isinstance(r, ShapeDirect):
                 p1, p2, p3, p4 = r.get_roi_points()
                 rois.append({
@@ -504,7 +505,7 @@ class ROIWindow(QLabel):
                     for pt in points
                 ]
                 rois.append({
-                    "roi_id": f"POLYGON-{i}",
+                    "roi_id": f"POLYGON{i}",
                     "points": scaled_points
                 })
         return rois
@@ -528,11 +529,11 @@ class ROIWindow(QLabel):
 
             if shape_type.startswith("RECT"):
                 try:
-                    x = int(r["x"] * self.scale_ratio)
-                    y = int(r["y"] * self.scale_ratio)
-                    w = int(r["width"] * self.scale_ratio)
-                    h = int(r["height"] * self.scale_ratio)
-                    rect = QRect(x, y, w, h)
+                    x1 = int(r["x1"] * self.scale_ratio)
+                    y1 = int(r["y1"] * self.scale_ratio)
+                    x2 = int(r["x2"] * self.scale_ratio)
+                    y2 = int(r["y2"] * self.scale_ratio)
+                    rect = QRect(QPoint(x1,y1),QPoint(x2,y2))
                     self.shape.append(rect)
                 except KeyError:
                     print("Invalid RECT shape format.")
@@ -622,7 +623,8 @@ class ROIWindow(QLabel):
         label_layout = QVBoxLayout()
         help_text = (
     "<b>Usage Instructions:</b><br><br>"
-    "• Click the 'Drawing Mode' button to switch drawing modes.<br>"
+    "• Click the <span style='color:blue; font-weight:bold;'>'Drawing Mode'</span> button to switch drawing modes.<br>"
+    "• Click and drag your mouse to start drawing.<br>"
     "• Click on a shape to select an existing shape.<br>"
     "• The selected shape will be highlighted in "
     "<span style='color:green; font-weight:bold;'>green</span>.<br><br>"
@@ -644,7 +646,7 @@ class ROIWindow(QLabel):
         lbl_manual = QLabel(help_text)
         lbl_manual.setTextFormat(Qt.RichText)  # ✅ 啟用 HTML 格式
         lbl_manual.setAlignment(Qt.AlignmentFlag.AlignTop)
-        lbl_manual.setFixedWidth(300)
+        lbl_manual.setFixedWidth(350)
         lbl_manual.setWordWrap(True)
         label_layout.addWidget(lbl_manual)
         
@@ -667,7 +669,7 @@ class ROIWindow(QLabel):
         layout.addLayout(layout_control)
         layout.addWidget(canvas)
         window.setWindowTitle("ROI Draw Tool")
-        window.resize(1300, 700)
+        window.resize(1350, 700)
         return window
         
 # 主程式
@@ -680,3 +682,4 @@ if __name__ == "__main__":
     img = cv2.imread("data/image.jpg")
     roi_win_manager.set_image(img)
     app.exec()
+    print(roi_win_manager.get_rois())
