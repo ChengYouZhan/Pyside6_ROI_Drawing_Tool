@@ -46,8 +46,13 @@ class Polygon:
 
         if len(points) < 2:
             return  # 不足兩點，無法畫圖
-        for p in self.points:
+        savepen = painter.pen()
+        painter.setPen(QPen(Qt.GlobalColor.red,2))
+        for i,p in enumerate(self.points):
+            if i == len(self.points)-1:
+                painter.setPen(savepen)
             painter.drawEllipse(p.x()-15, p.y()-15, 30, 30)
+        
         poly = QPolygonF(points)
 
         # painter.setPen(QPen(Qt.black, 2))
@@ -238,6 +243,7 @@ class ROIWindow(QLabel):
                 self.setMouseTracking(False)
                 return
             if self.btn_input_mode.text() == "POLY":
+                self.current_shape.points.append(pos)
                 return
         if event.button() == Qt.LeftButton:
             clicked_index = self.get_rect_index_at(pos)
@@ -312,7 +318,7 @@ class ROIWindow(QLabel):
                 self.current_shape:Polygon
                 # self.current_shape = Polygon([self.start_pos], [pos])
             #     self.current_shape.start.append(pos)
-                self.current_shape.points.append(pos)
+                
                 self.update()
                 return
             
@@ -354,6 +360,9 @@ class ROIWindow(QLabel):
             if self.btn_input_mode.text() == "POLY":
                 self.setMouseTracking(False)
                 self.start_pos = None
+                self.current_shape = self.shape[len(self.shape)-1]
+                self.current_shape.points.pop(-1)
+                self.current_shape.points.pop(-1)
         return super().mouseDoubleClickEvent(event)
     
     def keyPressEvent(self, event):
@@ -379,6 +388,17 @@ class ROIWindow(QLabel):
                 self.shape.remove(self.shape[len(self.shape)-1])
                 self.current_shape = None
                 self.start_pos = None
+        if event.key() == Qt.Key.Key_Backspace and self.draw_angel== True and self.btn_input_mode.text() == "POLY":
+            self.current_shape = self.shape[len(self.shape)-1]
+            if len(self.current_shape.points)>4:
+                self.current_shape.points.pop(-1)
+            # else:
+            #     self.draw_angel= False
+            #     self.setMouseTracking(False)
+            #     self.shape.remove(self.shape[len(self.shape)-1])
+            #     self.current_shape = None
+            #     self.start_pos = None
+
         self.update()
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -466,11 +486,11 @@ class ROIWindow(QLabel):
                 y = int(r.y() / self.scale_ratio)
                 w = int(r.width() / self.scale_ratio)
                 h = int(r.height() / self.scale_ratio)
-                rois.append({"shape":f"RECT-{i}","x": x, "y": y, "width": w, "height": h})
+                rois.append({"roi_id":f"RECT-{i}","x": x, "y": y, "width": w, "height": h})
             elif isinstance(r, ShapeDirect):
                 p1, p2, p3, p4 = r.get_roi_points()
                 rois.append({
-                    "shape": f"DIRECT-{i}",
+                    "roi_id": f"DIRECT-{i}",
                     "x1": int(p1.x() / self.scale_ratio), "y1": int(p1.y() / self.scale_ratio),
                     "x2": int(p2.x() / self.scale_ratio), "y2": int(p2.y() / self.scale_ratio),
                     "x3": int(p3.x() / self.scale_ratio), "y3": int(p3.y() / self.scale_ratio),
@@ -484,7 +504,7 @@ class ROIWindow(QLabel):
                     for pt in points
                 ]
                 rois.append({
-                    "shape": f"POLYGON-{i}",
+                    "roi_id": f"POLYGON-{i}",
                     "points": scaled_points
                 })
         return rois
@@ -500,20 +520,11 @@ class ROIWindow(QLabel):
         if path:
             with open(path, 'w') as f:
                 json.dump(rois, f, indent=4, ensure_ascii=False)
-
-    def load_rois(self):
-
-        path, _ = QFileDialog.getOpenFileName(self, "Load ROI", "", "JSON file (*.json)")
-        if not path:
-            return
-
-        with open(path, 'r') as f:
-            rois = json.load(f)
-
+    def set_rois(self,rois):
         self.shape = []
 
         for r in rois:
-            shape_type = r.get("shape", "")
+            shape_type = r.get("roi_id", "")
 
             if shape_type.startswith("RECT"):
                 try:
@@ -550,7 +561,21 @@ class ROIWindow(QLabel):
                     print("Invalid POLYGON shape format.")
 
             else:
-                print(f"Unknown shape type: {shape_type}")
+                print(f"Unknown shape type: {shape_type},may old version.")
+                try:
+                    self.shape.append(QRect(r["left"], r["top"], r["width"], r["height"]))
+                except KeyError:
+                    print(f"Unsupport JSON format: {r}")
+    def load_rois(self):
+
+        path, _ = QFileDialog.getOpenFileName(self, "Load ROI", "", "JSON file (*.json)")
+        if not path:
+            return
+
+        with open(path, 'r') as f:
+            rois = json.load(f)
+        self.set_rois(rois)
+
 
         self.update()
 
@@ -601,14 +626,20 @@ class ROIWindow(QLabel):
     "• Click on a shape to select an existing shape.<br>"
     "• The selected shape will be highlighted in "
     "<span style='color:green; font-weight:bold;'>green</span>.<br><br>"
-    "<b>Keyboard Shortcuts:</b><br>"
-    "Q- Cycle through overlapping shapes<br>"
+    "<b>Keyboard Shortcuts:</b><br><br>"
+    "<b>Q</b>- Cycle through overlapping shapes.<br>"
     '<span style="color:#999;">——————————————————</span><br>'
-    "Delete - Delete the selected shape<br>"
+    "<b>Delete</b> - Delete the selected shape.<br>"
     '<span style="color:#999;">——————————————————</span><br>'
-    "Ctrl + Z - Undo the last action<br>"
+    "<b>Ctrl + Z</b> - Undo the last action.<br>"
     '<span style="color:#999;">——————————————————</span><br>'
-    "Ctrl + Y - Redo the previously undone action"
+    "<b>Ctrl + Y</b> - Redo the previously undone action."
+    '<span style="color:#999;">——————————————————</span><br>'
+    '<b>Esc</b> - to stop drawing.<br><br>'
+    '<span style="color:#999;">—————Polygon Mode——————</span><br>'
+    '<b>Double-click</b> - to finish polygon drawing.<br>'
+    '<span style="color:#999;">——————————————————</span><br>'
+    '<b>Backspace</b>  - while drawing a polygon to remove the last point.<br>'
         )
         lbl_manual = QLabel(help_text)
         lbl_manual.setTextFormat(Qt.RichText)  # ✅ 啟用 HTML 格式
